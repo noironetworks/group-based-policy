@@ -170,10 +170,21 @@ class ImplicitPolicyBase(api.PolicyDriver, local_api.LocalAPI):
         self._create_implicit_l2_policy(context)
         context.set_l2_policy_id(context.current['l2_policy_id'])
 
+    def _add_owned_policy(self, session, owned_policy):
+        transaction = session.get_transaction()
+        if transaction is None:
+            with session.begin():
+                session.add(owned_policy)
+        elif transaction._connections:
+            session.add(owned_policy)
+            session.flush()
+        else:
+            session.add(owned_policy)
+            session.commit()
+
     def _mark_l2_policy_owned(self, session, l2p_id):
-        with session.begin(subtransactions=True):
-            owned = OwnedL2Policy(l2_policy_id=l2p_id)
-            session.add(owned)
+        self._add_owned_policy(
+            session, OwnedL2Policy(l2_policy_id=l2p_id))
 
     def _l2_policy_is_owned(self, session, l2p_id):
         with db_api.CONTEXT_READER.using(session):
@@ -182,9 +193,8 @@ class ImplicitPolicyBase(api.PolicyDriver, local_api.LocalAPI):
                     first() is not None)
 
     def _mark_l3_policy_owned(self, session, l3p_id):
-        with session.begin(subtransactions=True):
-            owned = OwnedL3Policy(l3_policy_id=l3p_id)
-            session.add(owned)
+        self._add_owned_policy(
+            session, OwnedL3Policy(l3_policy_id=l3p_id))
 
     def _l3_policy_is_owned(self, session, l3p_id):
         with db_api.CONTEXT_READER.using(session):

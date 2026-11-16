@@ -160,10 +160,20 @@ class OwnedResourcesOperations(object):
     # a single _mark_resource_owned() and _resource_is_owned() method,
     # by creating a resource to DB class name mapping.
 
+    def _add_owned_resource(self, session, owned_resource):
+        transaction = session.get_transaction()
+        if transaction is None:
+            with session.begin():
+                session.add(owned_resource)
+        elif transaction._connections:
+            session.add(owned_resource)
+            session.flush()
+        else:
+            session.add(owned_resource)
+            session.commit()
+
     def _mark_port_owned(self, session, port_id):
-        with session.begin(subtransactions=True):
-            owned = OwnedPort(port_id=port_id)
-            session.add(owned)
+        self._add_owned_resource(session, OwnedPort(port_id=port_id))
 
     def _port_is_owned(self, session, port_id):
         with db_api.CONTEXT_READER.using(session):
@@ -172,9 +182,7 @@ class OwnedResourcesOperations(object):
                     first() is not None)
 
     def _mark_subnet_owned(self, session, subnet_id):
-        with session.begin(subtransactions=True):
-            owned = OwnedSubnet(subnet_id=subnet_id)
-            session.add(owned)
+        self._add_owned_resource(session, OwnedSubnet(subnet_id=subnet_id))
 
     def _subnet_is_owned(self, session, subnet_id):
         with db_api.CONTEXT_READER.using(session):
@@ -183,9 +191,7 @@ class OwnedResourcesOperations(object):
                     first() is not None)
 
     def _mark_network_owned(self, session, network_id):
-        with session.begin(subtransactions=True):
-            owned = OwnedNetwork(network_id=network_id)
-            session.add(owned)
+        self._add_owned_resource(session, OwnedNetwork(network_id=network_id))
 
     def _network_is_owned(self, session, network_id):
         with db_api.CONTEXT_READER.using(session):
@@ -194,9 +200,7 @@ class OwnedResourcesOperations(object):
                     first() is not None)
 
     def _mark_router_owned(self, session, router_id):
-        with session.begin(subtransactions=True):
-            owned = OwnedRouter(router_id=router_id)
-            session.add(owned)
+        self._add_owned_resource(session, OwnedRouter(router_id=router_id))
 
     def _router_is_owned(self, session, router_id):
         with db_api.CONTEXT_READER.using(session):
@@ -205,9 +209,8 @@ class OwnedResourcesOperations(object):
                     first() is not None)
 
     def _mark_address_scope_owned(self, session, address_scope_id):
-        with session.begin(subtransactions=True):
-            owned = OwnedAddressScope(address_scope_id=address_scope_id)
-            session.add(owned)
+        self._add_owned_resource(
+            session, OwnedAddressScope(address_scope_id=address_scope_id))
 
     def _address_scope_is_owned(self, session, address_scope_id):
         with db_api.CONTEXT_READER.using(session):
@@ -216,9 +219,8 @@ class OwnedResourcesOperations(object):
                     first() is not None)
 
     def _mark_subnetpool_owned(self, session, subnetpool_id):
-        with session.begin(subtransactions=True):
-            owned = OwnedSubnetpool(subnetpool_id=subnetpool_id)
-            session.add(owned)
+        self._add_owned_resource(
+            session, OwnedSubnetpool(subnetpool_id=subnetpool_id))
 
     def _subnetpool_is_owned(self, session, subnetpool_id):
         with db_api.CONTEXT_READER.using(session):
@@ -626,10 +628,8 @@ class ImplicitResourceOperations(local_api.LocalAPI,
                     attrs.update(subnet_specifics)
                     subnet = self._create_subnet(context._plugin_context,
                                                  attrs)
-                    with db_api.CONTEXT_WRITER.using(context._plugin_context):
-                        self._mark_subnet_owned(
-                            context._plugin_context.session,
-                            subnet['id'])
+                    self._mark_subnet_owned(
+                        context._plugin_context.session, subnet['id'])
                     LOG.debug("Allocated subnet %(sub)s from subnetpool: "
                               "%(sp)s.", {'sub': subnet['id'],
                                           'sp': pool['id']})
@@ -2698,11 +2698,10 @@ class ResourceMappingDriver(api.PolicyDriver, ImplicitResourceOperations,
 
     def _set_policy_rule_set_sg_mapping(
         self, session, policy_rule_set_id, consumed_sg_id, provided_sg_id):
-        with session.begin(subtransactions=True):
-            mapping = PolicyRuleSetSGsMapping(
-                policy_rule_set_id=policy_rule_set_id,
-                consumed_sg_id=consumed_sg_id, provided_sg_id=provided_sg_id)
-            session.add(mapping)
+        mapping = PolicyRuleSetSGsMapping(
+            policy_rule_set_id=policy_rule_set_id,
+            consumed_sg_id=consumed_sg_id, provided_sg_id=provided_sg_id)
+        self._add_owned_resource(session, mapping)
 
     @staticmethod
     def _get_policy_rule_set_sg_mapping(session, policy_rule_set_id):
